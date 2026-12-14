@@ -53,7 +53,7 @@ EXAMPLE_QUESTIONS = [
 
 
 def _load_gemini_key():
-    """Safely read GEMINI_API_KEY from environment / .env without ever logging or exposing it."""
+    """Safely read GEMINI_API_KEY from environment, .env, or st.secrets without logging it."""
     if "PYTEST_CURRENT_TEST" in os.environ:
         return ""
     try:
@@ -61,7 +61,19 @@ def _load_gemini_key():
         load_dotenv(".env", override=False)
     except ImportError:
         pass
-    return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            return val
+    try:
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "gemini_api_key", "google_api_key"):
+            if name in st.secrets:
+                val = str(st.secrets[name]).strip()
+                if val:
+                    return val
+    except Exception:
+        pass
+    return ""
 
 
 def _ask_gemini_care_assistant(question, store, api_key):
@@ -92,13 +104,16 @@ Full Airtel Care Policy Reference:
 User Question: {question}
 Answer concisely and helpfully:"""
 
-    try:
-        client = genai.Client(api_key=api_key)
-        resp = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-        text = (resp.text or "").strip()
-        return text if text else None
-    except Exception:
-        return None
+    client = genai.Client(api_key=api_key)
+    for model_name in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
+        try:
+            resp = client.models.generate_content(model=model_name, contents=prompt)
+            text = (resp.text or "").strip()
+            if text:
+                return text
+        except Exception:
+            continue
+    return None
 
 
 def resolve_care_answer(question, store, cfg, api_key=""):
