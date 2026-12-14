@@ -1,5 +1,7 @@
 # Airtel Care & Retention Desk — Capstone Project
 
+**Live App:** [https://airtel-caredesk.streamlit.app/](https://airtel-caredesk.streamlit.app/)
+
 An offline, reproducible analytics, machine learning, SQLite relational database, and grounded AI care-desk dashboard for a synthetic telecom operator. Built to run 100% locally with Python, SQLite, DuckDB, scikit-learn, and Streamlit—requiring **no GitHub account, no network calls, and no paid API keys**.
 
 ---
