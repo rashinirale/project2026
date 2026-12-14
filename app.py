@@ -104,20 +104,31 @@ Full Airtel Care Policy Reference:
 User Question: {question}
 Answer concisely and helpfully:"""
 
+    last_err = ""
     client = genai.Client(api_key=api_key)
     for model_name in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
         try:
             resp = client.models.generate_content(model=model_name, contents=prompt)
             text = (resp.text or "").strip()
             if text:
+                try:
+                    st.session_state.pop("_gemini_last_error", None)
+                except Exception:
+                    pass
                 return text
-        except Exception:
+        except Exception as exc:
+            last_err = f"{model_name}: {type(exc).__name__}"
             continue
+    if last_err:
+        try:
+            st.session_state["_gemini_last_error"] = last_err
+        except Exception:
+            pass
     return None
 
 
 def resolve_care_answer(question, store, cfg, api_key=""):
-    """Try deterministic KB first; automatically invoke Gemini only when KB has no direct match."""
+    """Use policy-grounded Gemini when an API key is configured, falling back to deterministic KB."""
     kb_ans = answer_question(
         question,
         strategy=cfg["strategy"],
@@ -125,9 +136,6 @@ def resolve_care_answer(question, store, cfg, api_key=""):
         threshold=float(cfg["threshold"]),
         store=store,
     )
-    if kb_ans not in (FALLBACK, REFUSAL):
-        return kb_ans
-
     if api_key:
         ai_ans = _ask_gemini_care_assistant(question, store, api_key)
         if ai_ans:
@@ -1141,6 +1149,14 @@ def _handle_care_ask():
 
 def _render_care_assistant():
     _page_header("Care Virtual Assistant", "Policy-grounded answers & intelligent telecom support", "Online")
+    if _load_gemini_key():
+        err_note = st.session_state.get("_gemini_last_error")
+        if err_note:
+            st.caption(f"AI Engine: Gemini key detected, last call failed ({err_note}) — using offline KB fallback.")
+        else:
+            st.caption("AI Engine: Gemini API connected (policy-grounded).")
+    else:
+        st.caption("AI Engine: Offline KB mode (no GEMINI_API_KEY detected in environment or st.secrets).")
 
     st.markdown(
         '<div class="insight-box">'
